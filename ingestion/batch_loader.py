@@ -1,9 +1,8 @@
 from ingestion.unified_doc_loader import load_document
 from pathlib import Path
 
-def batch_loading(folder_path, custom_metadata =None):
+def batch_loading(folder_path, file_metadata =None):
 
-    #path
     path = Path(folder_path)
 
     if not path.exists():
@@ -11,17 +10,20 @@ def batch_loading(folder_path, custom_metadata =None):
 
     if not path.is_dir():
         raise ValueError(f"{path} is not a directory")
-
+    
+    file_metadata = file_metadata or {}
     all_docs = []
 
-    for file in path.iterdir():
+    for file in path.rglob("*"):
 
         if file.suffix.lower() not in [".pdf", ".txt", ".docx"]:
-             raise ValueError(f"Unsupported file: {file.name}")
+            #  raise ValueError(f"Unsupported file: {file.name}")
+            print((f"Unsupported file: {file.name}"))
+            continue
 
         try :
-
-            documents = load_document(file)
+             
+            documents = load_document(file,file_metadata.get(file.stem))
 
             all_docs.extend(documents)
 
