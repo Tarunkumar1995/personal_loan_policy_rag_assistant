@@ -3,6 +3,7 @@ from pathlib import Path
 
 def batch_loading(folder_path, custom_metadata =None):
 
+    #path
     path = Path(folder_path)
 
     if not path.exists():
