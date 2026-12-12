@@ -2,6 +2,11 @@ from ingestion.batch_loader import batch_loading
 from ingestion.document_chunking import split_documents
 from ingestion.embedding import get_embedding
 from ingestion.vector_store import load_vector_store
+from retrieval.bm25_search import create_bm25_retriever
+from retrieval.semantic_search import similarity_search
+from retrieval.hybrid_search import hybrid_search
+from langchain_core.runnables import RunnableLambda
+from retrieval.reranking import create_re_ranker, create_compressor_retriever
 
 file_metadata ={
     "sbi_fair_practice_lending_code" : {"lender" : "sbi", "document_category" : "personal_loan",
@@ -56,3 +61,51 @@ vector_store = load_vector_store(chunks, embedding_model)
 # result = vector_store.get(limit=1)
 # print("Id's ", result["ids"])
     
+#BM25 (Keyword search)
+query = "What are the eligibility requirements for personal loan?"
+filter = {
+    "lender": ["sbi", "axis"],
+    "document_type": "terms_and_conditions"
+}
+
+bm25_retriever = create_bm25_retriever(chunks, query, top_k=4)
+# for i, doc in enumerate(bm25_retriever, start=1):
+#     print(f"index_{i}\n")
+#     print("page_content: ", doc.page_content)
+#     print("metadata ", doc.metadata)
+
+#semantic search with filter
+semantic_search = RunnableLambda(lambda q:
+                                 [doc for doc, score in  similarity_search(vector_store,q,
+                  similarity_threshold=0.5  ,filter={"$and":[{"lender" : {"$in" :["sbi", "axis"]}}, {"document_type": "terms_and_conditions"}]})])
+
+
+
+bm25 = RunnableLambda(lambda q: create_bm25_retriever(chunks,q,filter=filter))
+
+hybrid_retrieval = hybrid_search(semantic_search,bm25,query, top_k=10)
+
+# for i, doc in enumerate(hybrid_retrieval, start=1):
+#     print(f"Result {i}: {doc.metadata['file_name']} | page {doc.metadata['page_number']}")
+#     print(doc.page_content[:300])
+#     print("-----")
+
+
+#Reanking
+
+
+re_ranker = create_re_ranker(top_n=5)
+
+compressor = create_compressor_retriever(
+    base_retriever=RunnableLambda(lambda q: hybrid_search(semantic_search,bm25,q, top_k=10)),
+    base_compressor=re_ranker
+)
+
+results = compressor.invoke(query)
+for i , doc in enumerate(results, start=1):
+    print(f"index_{i}\n")
+    print(f"Result {i}: {doc.metadata['file_name']} | page {doc.metadata['page_number']}")
+    print("text_content ", doc.page_content)
+    print(doc.metadata)
+    print("-" * 80)
+

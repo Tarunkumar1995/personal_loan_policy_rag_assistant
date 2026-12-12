@@ -11,7 +11,7 @@ queries = [
 
 for query in queries:
     result=  similarity_search(vector_store, query, filter ={
-        "$and" : [{"lender" : "sbi"}, {"document_type" : "terms_and_conditions"}]})
+        "$and" : [{"lender" :{"$in": ["sbi", "axis"]}}, {"document_type" : "terms_and_conditions"}]}, similarity_threshold=0.5)
     print(f"Question {query}\n")
 
     for i, (doc, score)in enumerate(result,start=1):
