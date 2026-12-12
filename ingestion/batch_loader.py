@@ -16,6 +16,9 @@ def batch_loading(folder_path, file_metadata =None):
 
     for file in path.rglob("*"):
 
+        if file.is_dir():
+            continue
+
         if file.suffix.lower() not in [".pdf", ".txt", ".docx"]:
             #  raise ValueError(f"Unsupported file: {file.name}")
             print((f"Unsupported file: {file.name}"))

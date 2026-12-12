@@ -51,7 +51,7 @@ def load_document(path, custom_metadata =None):
 
         cleaned.append(doc)
 
-    return documents
+    return cleaned
 
 system_metadata ={
     "source", "file_name","file_type", "page_number", "page"
