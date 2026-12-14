@@ -7,6 +7,10 @@ from retrieval.semantic_search import similarity_search
 from retrieval.hybrid_search import hybrid_search
 from langchain_core.runnables import RunnableLambda
 from retrieval.reranking import create_re_ranker, create_compressor_retriever
+from generation.generator import prepare_context
+from generation.llm import load_llm
+from generation.prompt_template import prompt
+from langchain_core.output_parsers import StrOutputParser
 
 file_metadata ={
     "sbi_fair_practice_lending_code" : {"lender" : "sbi", "document_category" : "personal_loan",
@@ -30,7 +34,7 @@ file_metadata ={
 
 all_docs = batch_loading(r"data\raw", file_metadata= file_metadata)
 
-print(f"length of the documents {len(all_docs)}\n")
+# print(f"length of the documents {len(all_docs)}\n")
 #print(f"metadata: \n {all_docs[0].metadata}")
 
 # CHUNKING
@@ -102,10 +106,38 @@ compressor = create_compressor_retriever(
 )
 
 results = compressor.invoke(query)
-for i , doc in enumerate(results, start=1):
-    print(f"index_{i}\n")
-    print(f"Result {i}: {doc.metadata['file_name']} | page {doc.metadata['page_number']}")
-    print("text_content ", doc.page_content)
-    print(doc.metadata)
-    print("-" * 80)
+# for i , doc in enumerate(results, start=1):
+#     print(f"index_{i}\n")
+#     print(f"Result {i}: {doc.metadata['file_name']} | page {doc.metadata['page_number']}")
+#     print("text_content ", doc.page_content)
+#     print(doc.metadata)
+#     print("-" * 80)
 
+context = prepare_context(results)
+
+# print(len(context))
+# print(context)
+
+llm  = load_llm()
+
+chain = prompt | llm | StrOutputParser()
+
+def answer_generation(query):
+
+    docs = compressor.invoke(query)
+
+    if not docs:
+        return "I could not find this in document"
+
+    context = prepare_context(docs)
+
+    answer = chain.invoke({"context" : context , "question" : query})
+
+    return answer, docs
+
+answer, docs = answer_generation("What is the processing fee?")
+
+print(answer)
+print("\nSources:")
+for i, doc in enumerate(docs, start=1):
+    print(f"[{i}] {doc.metadata['file_name']}, page {doc.metadata['page_number']}")
