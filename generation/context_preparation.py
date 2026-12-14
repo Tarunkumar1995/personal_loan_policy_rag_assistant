@@ -25,3 +25,20 @@ def prepare_context(docs, max_chars =6000):
         total +=len(block)
 
     return "\n\n--\n\n".join(parts)
+
+
+def extract_sources(docs):
+
+    sources =[]
+
+    for doc in docs:
+        source = {
+            "lender" : doc.metadata.get("lender", "Unknown"),
+            "file_name" : doc.metadata.get("file_name", "Unknown"),
+            "page_number": doc.metadata.get("page_number")
+        }
+
+        if source not in sources:
+           sources.append(source)
+
+    return sources

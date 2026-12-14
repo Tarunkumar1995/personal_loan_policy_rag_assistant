@@ -7,10 +7,11 @@ from retrieval.semantic_search import similarity_search
 from retrieval.hybrid_search import hybrid_search
 from langchain_core.runnables import RunnableLambda
 from retrieval.reranking import create_re_ranker, create_compressor_retriever
-from generation.generator import prepare_context
+from generation.context_preparation import prepare_context, extract_sources
 from generation.llm import load_llm
 from generation.prompt_template import prompt
 from langchain_core.output_parsers import StrOutputParser
+from generation.query_filter import build_chroma_filter, extract_lender_filter
 
 file_metadata ={
     "sbi_fair_practice_lending_code" : {"lender" : "sbi", "document_category" : "personal_loan",
@@ -26,7 +27,7 @@ file_metadata ={
 
     "bajaj_finance_fplc": {"lender" : "bajaj",  "document_category" : "personal_loan",  "document_type" : "fair_practice_code",  "institution_type" : "nbfc" },
 
-    "bajaj_finance_loan_terms" : {"lender" : "bajaj ", "document_category" : "personal_loan",
+    "bajaj_finance_loan_terms" : {"lender" : "bajaj", "document_category" : "personal_loan",
                                                              "document_type" : "terms_and_conditions", "institution_type" : "bank"}
 
 
@@ -34,70 +35,33 @@ file_metadata ={
 
 all_docs = batch_loading(r"data\raw", file_metadata= file_metadata)
 
-# print(f"length of the documents {len(all_docs)}\n")
-#print(f"metadata: \n {all_docs[0].metadata}")
-
 # CHUNKING
 chunks = split_documents(all_docs)
-
-# for index, chunk in enumerate(chunks, start=1):
-#     if chunk.metadata["file_name"] == "sbi_loan_terms.pdf":
-#         print(f"\nChunk: {index}")
-#         print(f"Page: {chunk.metadata.get('page_number')}")
-#         print("-" * 60)
-#         print(chunk.page_content)
-#         print("-" * 60)
-
-#print("Tot length of chunks ", len(chunks))
-# print(f"page content  {chunks[0].page_content}\n")
-# print("metadata ", chunks[0].metadata)
 
 
 #Embedding anf Storing in Vector Store
 embedding_model = get_embedding()
 vector_store = load_vector_store(chunks, embedding_model)
-
-# print(f"Tot lenght of vector store {vector_store._collection.count()}\n")
-
-# print(f"Name {vector_store._collection_name}\n")
-# print(f"metadata {vector_store._collection_metadata}\n")
-
-# result = vector_store.get(limit=1)
-# print("Id's ", result["ids"])
     
 #BM25 (Keyword search)
 query = "What are the eligibility requirements for personal loan?"
-filter = {
-    "lender": ["sbi", "axis"],
-    "document_type": "terms_and_conditions"
-}
-
-bm25_retriever = create_bm25_retriever(chunks, query, top_k=4)
-# for i, doc in enumerate(bm25_retriever, start=1):
-#     print(f"index_{i}\n")
-#     print("page_content: ", doc.page_content)
-#     print("metadata ", doc.metadata)
 
 #semantic search with filter
 semantic_search = RunnableLambda(lambda q:
                                  [doc for doc, score in  similarity_search(vector_store,q,
-                  similarity_threshold=0.5  ,filter={"$and":[{"lender" : {"$in" :["sbi", "axis"]}}, {"document_type": "terms_and_conditions"}]})])
+                  similarity_threshold=0.5, filter= build_chroma_filter(q))])
+#filter={"$and":[{"lender" : "sbi"}, {"document_type": "terms_and_conditions"}]}
 
 
 
-bm25 = RunnableLambda(lambda q: create_bm25_retriever(chunks,q,filter=filter))
+bm25 = RunnableLambda(lambda q: create_bm25_retriever(chunks,q,filters= {
+             "document_type": "terms_and_conditions",
+            **(extract_lender_filter(q) or {})}))
 
 hybrid_retrieval = hybrid_search(semantic_search,bm25,query, top_k=10)
 
-# for i, doc in enumerate(hybrid_retrieval, start=1):
-#     print(f"Result {i}: {doc.metadata['file_name']} | page {doc.metadata['page_number']}")
-#     print(doc.page_content[:300])
-#     print("-----")
-
 
 #Reanking
-
-
 re_ranker = create_re_ranker(top_n=5)
 
 compressor = create_compressor_retriever(
@@ -105,39 +69,62 @@ compressor = create_compressor_retriever(
     base_compressor=re_ranker
 )
 
-results = compressor.invoke(query)
-# for i , doc in enumerate(results, start=1):
-#     print(f"index_{i}\n")
-#     print(f"Result {i}: {doc.metadata['file_name']} | page {doc.metadata['page_number']}")
-#     print("text_content ", doc.page_content)
-#     print(doc.metadata)
-#     print("-" * 80)
+llm = load_llm()
 
-context = prepare_context(results)
+def generate_answer(query, llm):
 
-# print(len(context))
-# print(context)
+    if not query or not query.strip():
+        raise ValueError("Query cannot be empty")
 
-llm  = load_llm()
-
-chain = prompt | llm | StrOutputParser()
-
-def answer_generation(query):
-
-    docs = compressor.invoke(query)
-
-    if not docs:
-        return "I could not find this in document"
+    docs =  compressor.invoke(query)
 
     context = prepare_context(docs)
 
-    answer = chain.invoke({"context" : context , "question" : query})
+    if not context:
+         return {
+            "answer": "No relevant information was found in the provided documents.",
+            "sources": []
+        }
 
-    return answer, docs
+    formatted_prompt = prompt.invoke({
+        "context" : context,
 
-answer, docs = answer_generation("What is the processing fee?")
+        "question" : query
+    })
 
-print(answer)
-print("\nSources:")
-for i, doc in enumerate(docs, start=1):
-    print(f"[{i}] {doc.metadata['file_name']}, page {doc.metadata['page_number']}")
+    try:
+
+        response = llm.invoke(formatted_prompt)
+
+    except Exception as e:
+         raise RuntimeError(f"LLM generation failed: {e}") from e
+
+    content = response.content
+    if isinstance(content, str):
+        answer = content
+    elif isinstance(content, list):
+        answer = "\n".join(
+            block.get("text", "")
+            if isinstance(block, dict) and block.get("type") == "text"
+            else str(block)
+            for block in content
+            if isinstance(block, dict) or isinstance(block, str)
+        )
+    else:
+        answer = str(content)
+    return {
+        "answer" : answer,
+        "sources" : extract_sources(docs)
+    }
+
+query = "What is the processing fee for a Bajaj Finance personal loan?"
+
+
+answer = generate_answer(query = "What is the processing fee for a Bajaj Finance personal loan?", llm= llm)
+# text = "\n" .join(block["text"] for block in answer["answer"] if block.get("type") == "text")
+
+print("Answer\n")
+print(answer["answer"])
+print()
+print("Sources \n")
+print(answer["sources"])

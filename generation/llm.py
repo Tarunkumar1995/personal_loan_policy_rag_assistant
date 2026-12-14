@@ -4,7 +4,7 @@ import os
 
 load_dotenv()
 
-def load_llm(model="gemini-3.5-flash-lite", temperature =0):
+def load_llm(model="gemini-3.5-flash-lite"):
 
     api_key = os.getenv("GOOGLE_API_KEY")
 
@@ -13,7 +13,6 @@ def load_llm(model="gemini-3.5-flash-lite", temperature =0):
 
     return ChatGoogleGenerativeAI(
         model =model,
-        temperature =temperature,
         google_api_key = api_key
     )
 
