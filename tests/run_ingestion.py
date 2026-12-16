@@ -10,8 +10,9 @@ from retrieval.reranking import create_re_ranker, create_compressor_retriever
 from generation.context_preparation import prepare_context, extract_sources
 from generation.llm import load_llm
 from generation.prompt_template import prompt
-from langchain_core.output_parsers import StrOutputParser
 from generation.query_filter import build_chroma_filter, extract_lender_filter
+from conversation.chat_history import add_messages, get_messages
+from conversation.question_rewriter import rewrite_question
 
 file_metadata ={
     "sbi_fair_practice_lending_code" : {"lender" : "sbi", "document_category" : "personal_loan",
@@ -44,7 +45,7 @@ embedding_model = get_embedding()
 vector_store = load_vector_store(chunks, embedding_model)
     
 #BM25 (Keyword search)
-query = "What are the eligibility requirements for personal loan?"
+query = "What are the eligibility requirements for SBI personal loan?"
 
 #semantic search with filter
 semantic_search = RunnableLambda(lambda q:
@@ -86,45 +87,44 @@ def generate_answer(query, llm):
             "sources": []
         }
 
-    formatted_prompt = prompt.invoke({
-        "context" : context,
-
-        "question" : query
-    })
-
     try:
+        formatted_prompt = prompt.invoke({
+                "context" : context,
+        
+                "question" : query
+            })
 
         response = llm.invoke(formatted_prompt)
 
+        content = response.content
+
+        return {
+            "answer" : "\n\n--\n\n".join(block["text"] for block in content if block.get("type") == "text").strip(),
+            "sources" : extract_sources(docs)
+            }
     except Exception as e:
-         raise RuntimeError(f"LLM generation failed: {e}") from e
-
-    content = response.content
-    if isinstance(content, str):
-        answer = content
-    elif isinstance(content, list):
-        answer = "\n".join(
-            block.get("text", "")
-            if isinstance(block, dict) and block.get("type") == "text"
-            else str(block)
-            for block in content
-            if isinstance(block, dict) or isinstance(block, str)
-        )
-    else:
-        answer = str(content)
-    return {
-        "answer" : answer,
-        "sources" : extract_sources(docs)
-    }
-
-query = "What is the processing fee for a Bajaj Finance personal loan?"
+             raise RuntimeError(f"LLM generation failed: {e}") from e
 
 
-answer = generate_answer(query = "What is the processing fee for a Bajaj Finance personal loan?", llm= llm)
-# text = "\n" .join(block["text"] for block in answer["answer"] if block.get("type") == "text")
+#answer = generate_answer(query = "What is the processing fee for an SBI personal loan?", llm= llm)
 
-print("Answer\n")
-print(answer["answer"])
-print()
-print("Sources \n")
-print(answer["sources"])
+
+
+def chat(session_id, query, llm):
+
+     history = get_messages(session_id)
+     rewrite_query = rewrite_question(question=query, chat_history= history, llm=llm)
+     print("Query ", query)
+     print("Question writing ", rewrite_query)
+
+     result = generate_answer(rewrite_query,llm)
+
+     add_messages(session_id, "user", query)
+     add_messages(session_id, "assistant", result["answer"])
+
+     return result
+
+#print(chat(session_id="sbi",query = "whats the minimum age ?", llm=llm))
+
+print(chat("sbi", "What is the processing fee for an SBI personal loan?", llm))
+print(chat("sbi", "What is the minimum age?", llm))
