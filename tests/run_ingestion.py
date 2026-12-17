@@ -84,7 +84,8 @@ def generate_answer(query, llm):
     if not context:
          return {
             "answer": "No relevant information was found in the provided documents.",
-            "sources": []
+            "sources": [],
+            "retrieved_contexts" : []
         }
 
     try:
@@ -100,13 +101,19 @@ def generate_answer(query, llm):
 
         return {
             "answer" : "\n\n--\n\n".join(block["text"] for block in content if block.get("type") == "text").strip(),
-            "sources" : extract_sources(docs)
+            "sources" : extract_sources(docs),
+            "retrieved_contexts" : "\n".join(doc.page_content for doc in docs)
             }
     except Exception as e:
              raise RuntimeError(f"LLM generation failed: {e}") from e
 
 
-#answer = generate_answer(query = "What is the processing fee for an SBI personal loan?", llm= llm)
+answer = generate_answer(query = "What is the processing fee for an SBI personal loan?", llm= llm)
+
+# print("Answer")
+# print(answer["answer"])
+# print("Docs")
+# print(answer["retrieved_contexts"])
 
 
 
@@ -126,5 +133,5 @@ def chat(session_id, query, llm):
 
 #print(chat(session_id="sbi",query = "whats the minimum age ?", llm=llm))
 
-print(chat("sbi", "What is the processing fee for an SBI personal loan?", llm))
-print(chat("sbi", "What is the minimum age?", llm))
+# print(chat("sbi", "What is the processing fee for an SBI personal loan?", llm))
+# print(chat("sbi", "What is the minimum age?", llm))
