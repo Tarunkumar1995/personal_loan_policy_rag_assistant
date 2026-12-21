@@ -21,7 +21,7 @@ async def evaluate_with_retry(metrics,retries =3, **kwargs):
                     f"Evaluation failed after {retries} attempts: {e}"
                 ) from e
             
-            await asyncio.sleep(5 * attempt)
+            await asyncio.sleep(15 * attempt)
 
 
 async def run_evaluation():

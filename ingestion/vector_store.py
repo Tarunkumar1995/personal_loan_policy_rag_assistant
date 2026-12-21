@@ -1,7 +1,7 @@
 from langchain_chroma import Chroma
 from ingestion.generator_id import generator_chunks_ids
 
-def load_vector_store(documents, embeddings, persist_directory= "chroma_db", collection_name = "financial_documents"):
+def load_vector_store(documents, embeddings, persist_directory= "storage/chroma_db", collection_name = "financial_documents"):
 
     ids = generator_chunks_ids(documents)
 

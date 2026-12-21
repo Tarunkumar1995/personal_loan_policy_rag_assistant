@@ -119,19 +119,29 @@ answer = generate_answer(query = "What is the processing fee for an SBI personal
 
 def chat(session_id, query, llm):
 
-     history = get_messages(session_id)
-     rewrite_query = rewrite_question(question=query, chat_history= history, llm=llm)
-     print("Query ", query)
-     print("Question writing ", rewrite_query)
+    if not session_id or not session_id.strip():
+        raise ValueError("Session ID cannot be empty")
 
-     result = generate_answer(rewrite_query,llm)
+    if not query or not query.strip():
+        raise ValueError("Question cannot be empty")
 
-     add_messages(session_id, "user", query)
-     add_messages(session_id, "assistant", result["answer"])
+    history = get_messages(session_id)
+    rewrite_query = rewrite_question(question=query, chat_history= history, llm=llm)
+    
+    print("Query ", query)
+    print("Question writing ", rewrite_query)
 
-     return result
+    result = generate_answer(rewrite_query,llm)
+
+    add_messages(session_id, "user", query)
+     
+    add_messages(session_id, "assistant", result["answer"])
+
+    return result
 
 #print(chat(session_id="sbi",query = "whats the minimum age ?", llm=llm))
 
 # print(chat("sbi", "What is the processing fee for an SBI personal loan?", llm))
 # print(chat("sbi", "What is the minimum age?", llm))
+
+

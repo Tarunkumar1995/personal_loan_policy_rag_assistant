@@ -16,9 +16,8 @@ load_dotenv()
 
 
 # Initialize Gemini client
-
-
 client = genai.Client(api_key=os.getenv("GOOGLE_API_KEY"))
+
 # Create RAGAS evaluator
 evaluator_llm = llm_factory(
     "gemini-3.5-flash-lite",

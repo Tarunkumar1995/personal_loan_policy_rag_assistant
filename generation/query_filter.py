@@ -6,6 +6,7 @@ def extract_lender_filter(query):
         "axis": ["axis bank", "axis"],
         "bajaj": ["bajaj finance", "bajaj"]
     }
+    
     q = query.lower()
 
     matches =[]
